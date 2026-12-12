@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Obra Feita</title>
+<meta name="claude:search" content="Obra Feita é um simulador de construção em primeira pessoa, em 3D, para aprender a fazer uma obra em Portugal desde o terreno até às fundações. Limpa o terreno, implanta a casa com estacas e cavaletes, escava, arma e betona sapatas e vigas de fundação, e passa a vistoria do fiscal. Jogo educativo de construção civil para tablet, com encarregado, caderno de obra e fichas técnicas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--y:#f2b705;--yd:#c99400;--k:#1b1d1f;--k2:#26292c;--k3:#34383c;--w:#f4f1ea;--mut:#b9b4a8;--ok:#5cc46a;--bad:#ff5d4d;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#87a9c4;color:var(--w);font:16px/1.45 Barlow,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:.01em}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;z-index:5}
+.hud>*{pointer-events:auto}
+/* topo */
+#top{top:0;left:0;right:0;display:flex;gap:10px;justify-content:space-between;align-items:flex-start;padding:10px 12px}
+.chip{background:rgba(27,29,31,.86);border-radius:10px;padding:8px 12px;backdrop-filter:blur(4px)}
+#fase{max-width:46vw}
+#fase b{display:block;font:700 20px/1.1 "Barlow Condensed";color:var(--y)}
+#fase span{font-size:14px;color:var(--mut)}
+#stats{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;justify-content:flex-end}
+#stats .chip{font:700 19px/1.2 "Barlow Condensed";display:flex;align-items:center}
+#stats small{font:500 12px Barlow;color:var(--mut);margin-right:6px}
+.btn{background:var(--k2);border-radius:10px;min-height:44px;padding:8px 14px;font-weight:600;box-shadow:inset 0 0 0 1px #ffffff1a}
+.btn:active{transform:translateY(1px)}
+.btn.y{background:var(--y);color:var(--k)}
+.btn.g{background:#2f6b3a}
+.btn:disabled{opacity:.45}
+/* mira */
+#mira{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;z-index:4;pointer-events:none}
+#mira:before,#mira:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#mira:before{left:10px;top:3px;width:2px;height:16px}#mira:after{top:10px;left:3px;height:2px;width:16px}
+/* prompt */
+#prompt{left:50%;bottom:122px;transform:translateX(-50%);display:none;text-align:center;max-width:min(560px,60vw)}
+#prompt .chip{padding:8px 14px}
+#prompt .t{font:700 18px/1.2 "Barlow Condensed";color:var(--y)}
+#prompt .a{font-size:15px}
+#prompt .a.no{color:#ffb4ab}
+#acoes{right:14px;bottom:120px;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+#usar{width:96px;height:96px;border-radius:50%;background:var(--y);color:var(--k);font:700 20px "Barlow Condensed";box-shadow:0 4px 0 var(--yd),0 6px 16px #0006}
+#usar:disabled{background:#6d6a62;box-shadow:none;color:#ddd}
+#repetir{display:none;background:#fff;color:var(--k);border-radius:12px;padding:10px 14px;font-weight:600;max-width:220px;min-height:48px;box-shadow:0 3px 10px #0005}
+/* ferramentas */
+#tools{left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:6px;padding:6px;background:rgba(27,29,31,.86);border-radius:14px;max-width:calc(100vw - 20px);overflow-x:auto}
+#tools button{flex:none;width:76px;height:92px;border-radius:10px;background:var(--k2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:1.1;padding:4px;text-align:center}
+#tools button svg{width:40px;height:40px}
+#tools button.on{background:var(--y);color:var(--k)}
+#tools button .k{position:absolute;opacity:0}
+/* joystick */
+#joy{position:fixed;width:120px;height:120px;border-radius:50%;border:2px solid #ffffff80;background:#0003;display:none;z-index:4;pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffffffb0}
+#joyhint{left:22px;bottom:130px;font-size:13px;color:#fff;text-shadow:0 1px 3px #000;opacity:.85;pointer-events:none}
+/* encarregado */
+#fala{top:74px;left:50%;transform:translateX(-50%);width:min(640px,92vw);display:none}
+#fala .box{display:flex;gap:12px;background:rgba(27,29,31,.94);border-radius:14px;padding:12px 14px;border-left:5px solid var(--y);box-shadow:0 6px 20px #0006}
+#fala .av{flex:none;width:58px;height:58px}
+#fala .n{font:700 16px "Barlow Condensed";color:var(--y)}
+#fala .txt{font-size:16px}
+#fala .row{display:flex;justify-content:flex-end;margin-top:8px;gap:8px}
+/* toast */
+#toast{top:74px;right:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none}
+#toast div{background:rgba(27,29,31,.92);padding:8px 12px;border-radius:10px;font-size:15px;animation:tin .25s ease-out;max-width:340px}
+#toast .bad{border-left:4px solid var(--bad)}#toast .ok{border-left:4px solid var(--ok)}#toast .info{border-left:4px solid var(--y)}
+@keyframes tin{from{transform:translateX(30px);opacity:0}}
+/* paineis */
+.modal{position:fixed;inset:0;z-index:20;background:#0009;display:none;align-items:center;justify-content:center;padding:14px}
+.modal.on{display:flex}
+.pan{background:var(--k);border-radius:16px;width:min(980px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px #000a}
+.pan header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--k2);border-bottom:3px solid var(--y)}
+.pan header h2{margin:0;font-size:26px;flex:1}
+.pan .body{overflow:auto;padding:16px;-webkit-overflow-scrolling:touch;touch-action:pan-y;user-select:text;-webkit-user-select:text}
+.tabs{display:flex;gap:6px;padding:8px 16px 0;background:var(--k2);overflow-x:auto}
+.tabs button{padding:10px 14px;border-radius:10px 10px 0 0;background:var(--k3);font-weight:600;min-height:44px;flex:none}
+.tabs button.on{background:var(--k);color:var(--y)}
+.task{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #ffffff14}
+.task .ck{flex:none;width:26px;height:26px;border-radius:6px;border:2px solid var(--mut);display:grid;place-items:center;font-weight:700}
+.task.done .ck{background:var(--ok);border-color:var(--ok);color:var(--k)}
+.task.done .tt{color:var(--mut)}
+.task .tt{flex:1}
+.task .tt small{display:block;color:var(--mut)}
+.ficha h3{font-size:24px;margin:.2em 0 .3em;color:var(--y)}
+.ficha h4{margin:1em 0 .3em;font:700 17px "Barlow Condensed";color:#fff;letter-spacing:.02em}
+.ficha p,.ficha li{color:#e7e2d7;max-width:72ch}
+.ficha ul{padding-left:1.2em;margin:.3em 0}
+.ficha .num{display:flex;gap:10px;flex-wrap:wrap;margin:.6em 0}
+.ficha .num div{background:var(--k2);border-radius:10px;padding:8px 12px}
+.ficha .num b{display:block;font:700 22px "Barlow Condensed";color:var(--y)}
+.ficha .alerta{border-left:4px solid var(--bad);background:#3a1f1c;padding:8px 12px;border-radius:6px;margin:.6em 0}
+.flist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.flist button{background:var(--k2);border-radius:10px;padding:12px;text-align:left;min-height:56px}
+.flist button b{display:block;color:var(--y);font-family:"Barlow Condensed";font-size:18px}
+dl.glos dt{font:700 18px "Barlow Condensed";color:var(--y);margin-top:10px}
+dl.glos dd{margin:2px 0 0;color:#e7e2d7}
+.vi{display:flex;gap:12px;padding:10px 12px;border-radius:10px;background:var(--k2);margin-bottom:8px;align-items:flex-start}
+.vi .s{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:var(--k)}
+.vi.ok .s{background:var(--ok)}.vi.no .s{background:var(--bad)}.vi.pend .s{background:var(--k3);color:var(--mut)}
+.vi .d{flex:1}.vi .d b{font-family:"Barlow Condensed";font-size:19px}
+.vi .d p{margin:4px 0 0;color:#ddd7cb;font-size:15px}
+.vi .d .fix{color:var(--y);font-size:14px;margin-top:4px}
+.nota{font:700 64px/1 "Barlow Condensed";color:var(--y)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.opt{display:block;width:100%;text-align:left;background:var(--k2);border-radius:12px;padding:12px 14px;margin-bottom:8px;min-height:56px}
+.opt b{color:var(--y);font-family:"Barlow Condensed";font-size:19px}
+.step{display:flex;align-items:center;gap:10px}
+.step button{width:52px;height:52px;border-radius:12px;background:var(--k3);font-size:24px;font-weight:700}
+.step output{font:700 34px "Barlow Condensed";min-width:120px;text-align:center;color:var(--y)}
+table.t{border-collapse:collapse;width:100%;font-size:15px}
+table.t td,table.t th{padding:6px 8px;border-bottom:1px solid #ffffff18;text-align:left}
+table.t th{color:var(--mut);font-weight:500}
+.bad{color:#ff8a7d}.okc{color:#7fe08b}
+/* inicio */
+#inicio{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#1b1d1f 0 55%,#2a2d30 55%);padding:20px}
+#inicio .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;max-width:1100px;width:100%}
+#inicio h1{font-size:clamp(48px,8vw,96px);line-height:.95;margin:0;color:var(--y)}
+#inicio p{color:#ddd7cb;max-width:46ch}
+#inicio .tape{height:16px;background:repeating-linear-gradient(-45deg,var(--y) 0 18px,var(--k) 18px 36px);border-radius:3px;margin:18px 0}
+#inicio .row .btn{min-height:56px;font-size:18px;padding:12px 22px}
+#inicio svg{width:100%;height:auto}
+#carregar{position:fixed;left:0;right:0;bottom:0;height:5px;z-index:40}
+#carregar i{display:block;height:100%;width:0;background:var(--y);transition:width .2s}
+#rodar{position:fixed;inset:0;z-index:50;background:var(--k);display:none;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:20px}
+@media (orientation:portrait) and (max-width:900px){#rodar{display:flex}}
+@media (max-width:760px){#tools button{width:62px;height:76px;font-size:11px}#tools button svg{width:32px;height:32px}#usar{width:80px;height:80px}#prompt{bottom:100px}#acoes{bottom:96px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="carregar"><i></i></div>
+
+<div id="inicio">
+  <div class="in">
+    <div>
+      <h1>Obra<br>Feita</h1>
+      <div class="tape"></div>
+      <p>Constrói um anexo de 3,9 × 4,9 m do zero, como numa obra a sério em Portugal. O Sr. Armando, o encarregado, guia-te. Cada fase acaba com a vistoria do fiscal.</p>
+      <p style="color:var(--mut);font-size:14px">Fatia 1: segurança, preparação do terreno e fundações. Joga na horizontal. Arrasta à esquerda para andar e à direita para olhar. Toca num objeto para usar a ferramenta escolhida.</p>
+      <div class="row">
+        <button class="btn y" id="bJogar">Começar obra</button>
+        <button class="btn" id="bContinuar" style="display:none">Continuar</button>
+      </div>
+      <p id="carregaTxt" style="font-size:13px;color:var(--mut)">A carregar o motor 3D…</p>
+    </div>
+    <svg viewBox="0 0 400 300" aria-hidden="true">
+      <rect x="0" y="230" width="400" height="70" fill="#6b4a2b"/>
+      <rect x="0" y="222" width="400" height="10" fill="#4f7a34"/>
+      <rect x="70" y="250" width="70" height="30" fill="#8b8a85"/><rect x="260" y="250" width="70" height="30" fill="#8b8a85"/>
+      <rect x="95" y="110" width="22" height="140" fill="#a7a59f"/><rect x="283" y="110" width="22" height="140" fill="#a7a59f"/>
+      <g fill="#c8643a" stroke="#9c4626" stroke-width="2">
+        <rect x="117" y="200" width="56" height="24"/><rect x="173" y="200" width="56" height="24"/><rect x="229" y="200" width="54" height="24"/>
+        <rect x="117" y="176" width="40" height="24"/><rect x="157" y="176" width="56" height="24"/><rect x="213" y="176" width="70" height="24"/>
+        <rect x="117" y="152" width="56" height="24"/><rect x="173" y="152" width="56" height="24"/>
+      </g>
+      <g stroke="#9c4626" stroke-width="1.5" opacity=".7">
+        <path d="M125 204v16M133 204v16M141 204v16M149 204v16M157 204v16M165 204v16M181 204v16M189 204v16M197 204v16M205 204v16M213 204v16M221 204v16M237 204v16M245 204v16M253 204v16M261 204v16M269 204v16"/>
+      </g>
+      <rect x="85" y="96" width="230" height="16" fill="#9d9b95"/>
+      <path d="M330 40 L330 230 M330 40 L380 40 M372 40 L372 70" stroke="#f2b705" stroke-width="6" fill="none"/>
+      <rect x="360" y="70" width="24" height="18" fill="#c8643a"/>
+      <circle cx="60" cy="60" r="26" fill="#ffe08a" opacity=".9"/>
+    </svg>
+  </div>
+</div>
+
+<div class="hud" id="top">
+  <div class="chip" id="fase"><b>—</b><span></span></div>
+  <div id="stats">
+    <div class="chip"><small>Saldo</small><span id="sDin">—</span></div>
+    <div class="chip"><small>Dia</small><span id="sDia">—</span></div>
+    <button class="btn" id="bDia">Terminar dia</button>
+    <button class="btn y" id="bCaderno">Caderno</button>
+    <button class="btn" id="bVistoria">Pedir vistoria</button>
+    <button class="btn" id="bMenu">Menu</button>
+  </div>
+</div>
+<div id="mira"></div>
+<div class="hud" id="prompt"><div class="chip"><div class="t"></div><div class="a"></div></div></div>
+<div class="hud" id="acoes"><button id="repetir"></button><button id="usar" disabled>USAR</button></div>
+<div class="hud" id="tools"></div>
+<div class="hud" id="joyhint">Arrasta aqui para andar</div>
+<div id="joy"><i></i></div>
+<div class="hud" id="fala"><div class="box"><svg class="av" viewBox="0 0 60 60"><circle cx="30" cy="30" r="29" fill="#3b4045"/><ellipse cx="30" cy="36" rx="14" ry="16" fill="#d9a77c"/><path d="M14 30q0-18 16-18t16 18z" fill="#f2b705"/><rect x="11" y="27" width="38" height="5" rx="2" fill="#d9a000"/><path d="M22 44q8 6 16 0" stroke="#5a3b25" stroke-width="3" fill="none"/><circle cx="24" cy="36" r="2" fill="#222"/><circle cx="36" cy="36" r="2" fill="#222"/><path d="M8 60q22-14 44 0" fill="#e86d1f"/></svg><div style="flex:1"><div class="n">Sr. Armando · encarregado</div><div class="txt"></div><div class="row"><button class="btn y" id="falaOk">OK</button></div></div></div></div>
+<div class="hud" id="toast"></div>
+
+<div class="modal" id="mCaderno"><div class="pan">
+  <header><h2>Caderno de obra</h2><button class="btn" data-close>Fechar</button></header>
+  <div class="tabs" id="cTabs"></div>
+  <div class="body" id="cBody"></div>
+</div></div>
+<div class="modal" id="mPainel"><div class="pan" style="width:min(760px,100%)">
+  <header><h2 id="pTit"></h2><button class="btn" data-close>Fechar</button></header>
+  <div class="body" id="pBody"></div>
+</div></div>
+<div id="rodar"><div><h2 class="cond" style="font-size:34px;color:var(--y);margin:0 0 8px">Roda o tablet</h2>O Obra Feita joga-se na horizontal.</div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
