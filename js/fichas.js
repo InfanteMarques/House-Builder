@@ -57,7 +57,13 @@ ${num([['3,90 m', 'lado curto (A–B)'], ['4,90 m', 'lado comprido (B–C)'], ['
 
   escavacao: { t: 'Escavação de sapatas e valas', h: `
 <p>A escavação vai até ao <b>terreno firme</b>, à cota de fundação definida no projeto, com base no estudo geotécnico ou na observação do terreno.</p>
-${num([['0,80 m', 'abaixo do terreno decapado (neste projeto)'], ['1,00 m', 'abaixo do terreno original'], ['20 cm', 'cada passagem da máquina neste jogo']])}
+${num([['0,80 m', 'abaixo do terreno decapado (neste projeto)'], ['1,00 m', 'abaixo do terreno original'], ['~45 L', 'balde de uma mini-escavadora de 1,5 t']])}
+<h4>Como se opera a mini-escavadora (comandos ISO)</h4>
+<ul><li><b>Joystick esquerdo:</b> para a frente/trás estende ou recolhe o braço; para os lados roda a torre.</li>
+<li><b>Joystick direito:</b> para a frente/trás desce ou sobe a lança; para os lados fecha (cava) ou abre (despeja) o balde.</li>
+<li><b>Ciclo de escavação:</b> balde aberto, desce a lança até os dentes entrarem na terra, recolhe o braço e fecha o balde ao mesmo tempo (a terra enche o balde), sobe a lança, roda para o monte e abre o balde.</li>
+<li>Escava por camadas de 20 a 35 cm. Mede com a fita a meio do trabalho, para não passares a cota.</li>
+<li>As terras vão para o monte, longe do bordo das valas. Nunca as despejes para dentro da obra.</li></ul>
 <h4>Erros comuns</h4>
 <ul><li><b>Escavar de menos</b>: a fundação fica em terreno fraco, a casa assenta e fissura.</li>
 <li><b>Escavar de mais</b>: não é perigoso, mas gasta-se mais betão para encher (betão pobre ou de limpeza).</li></ul>

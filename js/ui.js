@@ -33,10 +33,11 @@ export function criarUI(G) {
   addEventListener('keydown', (e) => {
     const n = parseInt(e.key, 10); if (n >= 1 && n <= 9) G.escolher(FERRAMENTAS[n - 1].id);
     if (e.key === '0') G.escolher(FERRAMENTAS[9].id);
-    if (e.code === 'KeyE' || e.code === 'Space') G.usar();
+    if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat && !$('#mini').classList.contains('on')) G.usarInicio();
     if (e.code === 'KeyR') G.repetir();
     if (e.code === 'KeyC') abrirCaderno();
   });
+  addEventListener('keyup', (e) => { if (e.code === 'KeyE' || e.code === 'Space') G.usarFim(); });
   function marcarFerramenta(id) {
     tb.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === id));
     tb.querySelector(`[data-f="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -50,22 +51,99 @@ export function criarUI(G) {
     const prox = tf.find(t => !t.ok(st));
     $('#fase span').textContent = F ? `${tf.filter(t => t.ok(st)).length}/${tf.length} tarefas · a seguir: ${prox ? prox.txt : '—'}` : '';
     $('#sDin').textContent = euro(st.din);
-    $('#sDia').textContent = `${st.dia} · ${String(Math.floor(st.hora)).padStart(2, '0')}:${String(Math.round((st.hora % 1) * 60)).padStart(2, '0')}`;
+    const mins = Math.floor(st.hora * 60 + 1e-6);
+    $('#sDia').textContent = `${st.dia} · ${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
     $('#sDin').className = st.din < 0 ? 'bad' : '';
   }
 
   // ---------- prompt ----------
   const pr = $('#prompt'), usar = $('#usar'), rep = $('#repetir');
   function prompt(a) {
-    if (!a) { pr.style.display = 'none'; usar.disabled = true; rep.style.display = 'none'; return; }
+    if (!a) { pr.style.display = 'none'; usar.disabled = true; usar.textContent = 'USAR'; rep.style.display = 'none'; return; }
     pr.style.display = 'block';
     pr.querySelector('.t').textContent = a.t;
     const ax = pr.querySelector('.a'); ax.textContent = a.a; ax.className = 'a' + (a.ok ? '' : ' no');
-    usar.disabled = !a.ok;
-    if (a.ok && a.lote) { rep.style.display = 'block'; rep.textContent = a.lote.txt; } else rep.style.display = 'none';
+    usar.disabled = !a.ok; usar.textContent = a.ok && a.tipo === 'hold' ? 'MANTER' : 'USAR';
+    if (a.ok && a.ajudante) { rep.style.display = 'block'; rep.textContent = a.ajudante.txt; } else rep.style.display = 'none';
   }
-  usar.addEventListener('click', () => G.usar());
+  usar.addEventListener('pointerdown', (e) => { e.preventDefault(); usar.setPointerCapture(e.pointerId); G.usarInicio(); });
+  const solta = () => G.usarFim();
+  usar.addEventListener('pointerup', solta); usar.addEventListener('pointercancel', solta);
   rep.addEventListener('click', () => G.repetir());
+
+  // ---------- minijogo dos pregos (martelada no tempo certo) ----------
+  const MJ = $('#mini');
+  function minijogo({ titulo, pregos, onFim }) {
+    let n = 0, hits = 0, tortos = 0, t = 0, vivo = true, zona = [0.4, 0.62];
+    $('#miniT').textContent = titulo;
+    const novaZona = () => { const w = 0.2 - Math.min(0.08, n * 0.015), a = 0.15 + Math.random() * (0.7 - w); zona = [a, a + w]; const z = $('#miniZ'); z.style.left = a * 100 + '%'; z.style.width = w * 100 + '%'; };
+    const draw = () => {
+      $('#miniP').innerHTML = Array.from({ length: pregos }, (_, i) => `<span class="${i < n ? 'ok' : i === n ? 'at' : ''}">Prego ${i + 1}${i === n ? ` · ${hits}/2` : ''}</span>`).join('');
+      $('#miniS').textContent = tortos ? `${tortos} torto(s)` : 'Bate quando o cursor estiver no verde';
+    };
+    let tAnt = performance.now();
+    const loop = () => { if (!vivo) return; const agora = performance.now(), d = Math.min(0.05, (agora - tAnt) / 1000); tAnt = agora; t += d * (1.1 + n * 0.12); const x = 0.5 + 0.5 * Math.sin(t * 2.4); $('#miniC').style.left = x * 100 + '%'; MJ.x = x; requestAnimationFrame(loop); };
+    const bater = () => {
+      G.golpe(); G.som('martelo');
+      if (MJ.x >= zona[0] && MJ.x <= zona[1]) { hits++; if (hits >= 2) { n++; hits = 0; G.toast('Prego pregado.', 'ok'); } }
+      else { tortos++; hits = 0; G.som('erro'); G.toast('Prego torto! Tira-o com a orelha do martelo e põe outro.', 'bad'); }
+      if (n >= pregos) { fim(); onFim(tortos); return; }
+      novaZona(); draw();
+    };
+    const fim = () => { vivo = false; MJ.classList.remove('on'); $('#bater').onpointerdown = null; G.pausa(false); };
+    $('#bater').onpointerdown = (e) => { e.preventDefault(); bater(); };
+    $('#miniX').onclick = () => { fim(); G.toast('Cavalete por acabar.', 'info'); };
+    G.pausa(true); MJ.classList.add('on'); novaZona(); draw(); loop();
+  }
+  addEventListener('keydown', (e) => { if (MJ.classList.contains('on') && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); $('#bater').onpointerdown?.(e); } });
+
+  // ---------- HUD da mini-escavadora ----------
+  const MQ = $('#maq');
+  const joy = { L: { x: 0, y: 0 }, R: { x: 0, y: 0 } };
+  for (const [id, k] of [['#jsL', 'L'], ['#jsR', 'R']]) {
+    const el = $(id), knob = el.querySelector('i');
+    const mover = (e) => { const r = el.getBoundingClientRect(), mx = r.width / 2 - 20; let x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; const l = Math.hypot(x, y); if (l > mx) { x *= mx / l; y *= mx / l; } knob.style.transform = `translate(${x}px,${y}px)`; joy[k].x = x / mx; joy[k].y = -y / mx; };
+    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); mover(e); });
+    el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) mover(e); });
+    const fim = () => { knob.style.transform = ''; joy[k].x = joy[k].y = 0; };
+    el.addEventListener('pointerup', fim); el.addEventListener('pointercancel', fim);
+  }
+  // teclado na máquina: WASD (esquerdo) e setas (direito)
+  const tk = {}; addEventListener('keydown', e => { tk[e.code] = 1; }); addEventListener('keyup', e => { tk[e.code] = 0; });
+  function lerJoy() {
+    const L = { x: joy.L.x + (tk.KeyD ? 1 : 0) - (tk.KeyA ? 1 : 0), y: joy.L.y + (tk.KeyW ? 1 : 0) - (tk.KeyS ? 1 : 0) };
+    const R = { x: joy.R.x + (tk.ArrowRight ? 1 : 0) - (tk.ArrowLeft ? 1 : 0), y: joy.R.y + (tk.ArrowUp ? 1 : 0) - (tk.ArrowDown ? 1 : 0) };
+    const c = (v) => Math.max(-1, Math.min(1, Math.abs(v) < 0.12 ? 0 : v));
+    return { L: { x: c(L.x), y: c(L.y) }, R: { x: c(R.x), y: c(R.y) } };
+  }
+  function maqModo(modo, lam, vista) {
+    $('#mBraco').classList.toggle('on', modo === 'braco'); $('#mLag').classList.toggle('on', modo === 'lagartas');
+    $('#jsR').style.display = modo === 'braco' ? '' : 'none';
+    $('#jLt').textContent = modo === 'braco' ? 'braço: estender' : 'andar para a frente';
+    $('#jLb').textContent = modo === 'braco' ? 'braço: recolher' : 'marcha-atrás';
+    $('#jLl').textContent = modo === 'braco' ? 'rodar torre' : 'virar'; $('#jLr').textContent = modo === 'braco' ? 'rodar torre' : 'virar';
+    $('#mLam').textContent = lam ? 'Lâmina: em baixo' : 'Lâmina: em cima'; $('#mLam').classList.toggle('on', lam);
+    $('#mVista').textContent = vista === 'cabine' ? 'Vista: cabine' : 'Vista: exterior';
+  }
+  function maqHUD(on) {
+    MQ.classList.toggle('on', on);
+    for (const id of ['#tools', '#acoes', '#prompt', '#joyhint', '#mira', '#top']) $(id).style.visibility = on ? 'hidden' : '';
+  }
+  $('#mBraco').onclick = () => G.maqSet({ modo: 'braco' });
+  $('#mLag').onclick = () => G.maqSet({ modo: 'lagartas' });
+  $('#mLam').onclick = () => G.maqSet({ lam: 'toggle' });
+  $('#mVista').onclick = () => G.maqSet({ vista: 'toggle' });
+  $('#mSair').onclick = () => G.sairMaquina();
+  $('#mManob').onclick = () => G.manobrador();
+  $('#mAjuda').onclick = () => painel('Comandos da mini-escavadora (padrão ISO)', `<p>São os comandos das máquinas a sério em Portugal (padrão ISO). Aprende-os aqui e já não estranhas numa obra.</p>
+<table class="t"><tr><th></th><th>Joystick esquerdo</th><th>Joystick direito</th></tr>
+<tr><td>Para a frente</td><td>Estender o braço (afasta o balde)</td><td>Descer a lança</td></tr>
+<tr><td>Para trás</td><td>Recolher o braço (puxa o balde)</td><td>Subir a lança</td></tr>
+<tr><td>Esquerda / direita</td><td>Rodar a torre</td><td>Fechar o balde (cavar) / abrir (despejar)</td></tr></table>
+<h3 class="cond" style="margin:14px 0 4px">Como se escava</h3>
+<ol><li>Põe a máquina ao lado da vala, com as lagartas paralelas e afastadas do bordo.</li><li>Estende o braço e desce a lança até o balde entrar na terra.</li><li>Fecha o balde e recolhe o braço: o balde enche.</li><li>Sobe a lança, roda a torre para o monte de terras (círculo branco, fora da obra) e abre o balde.</li><li>Mede com a fita métrica: 0,80 m abaixo do terreno decapado.</li></ol>
+<h3 class="cond" style="margin:14px 0 4px">Decapagem</h3><p>Em modo Lagartas, baixa a lâmina e anda para a frente e para trás por cima da zona da obra, em faixas, até tirares os 20 cm de terra vegetal.</p>
+<p style="color:var(--mut);font-size:14px">No PC: WASD é o joystick esquerdo e as setas o direito.</p>`);
 
   // ---------- encarregado e avisos ----------
   const fila = [];
@@ -179,7 +257,7 @@ ${kits.map(k => `<button class="opt" data-k="${k.id}"><b>${k.nome}</b><br>${k.de
 <button class="btn" data-planta>Ver a planta de fundações</button>`);
     body.onclick = (e) => {
       const b = e.target.closest('[data-k]');
-      if (b) { G.obra.colocarKit(el, b.dataset.k); G.som('aco'); fecharPainel(); G.sync(); G.salvar(); G.atualizar(); G.toast(`Armadura colocada em ${el.id}.`, 'info'); return; }
+      if (b) { G.obra.colocarKit(el, b.dataset.k); G.som('aco'); fecharPainel(); G.sync(); G.salvar(); G.atualizar(); G.toast(`Armadura pousada em ${el.id}. Agora ata-a nos 4 pontos amarelos com o alicate.`, 'info'); return; }
       if (e.target.closest('[data-planta]')) { fecharPainel(); abrirCaderno('projeto'); }
     };
   }
@@ -269,7 +347,9 @@ ${passa && falhas.length ? '<p style="color:var(--mut);font-size:14px">Podes ava
 <ul><li><b>Andar:</b> arrasta o dedo na metade esquerda do ecrã (joystick). No PC: WASD.</li>
 <li><b>Olhar:</b> arrasta na metade direita. No PC: arrasta o rato.</li>
 <li><b>Usar:</b> escolhe a ferramenta na barra de baixo e toca no objeto, ou aponta a mira e carrega em USAR. No PC: E.</li>
-<li><b>Repetir:</b> depois de fazeres uma tarefa à mão uma vez, aparece um botão para a repetir nos elementos iguais. No PC: R.</li></ul>
+<li><b>Manter premido:</b> cortar, pintar a cal, limpar à pá, despejar o carrinho, betonar, vibrar e regar fazem-se com o dedo (ou o USAR, ou E) premido.</li>
+<li><b>Mini-escavadora:</b> toca nela com as Mãos para subir. Tem dois joysticks (padrão ISO) e o botão Comandos explica tudo.</li>
+<li><b>Ajudante:</b> depois de fazeres uma tarefa tu mesmo, podes pagar a um ajudante para fazer as restantes iguais. No PC: R.</li></ul>
 <p style="color:var(--mut);font-size:14px">O progresso fica guardado neste dispositivo. Os preços são indicativos (Portugal, 2026).</p>
 <div id="rz"><button class="btn" data-rz>Recomeçar a obra do zero…</button></div>`);
     body.onclick = (e) => {
@@ -286,5 +366,5 @@ ${passa && falhas.length ? '<p style="color:var(--mut);font-size:14px">Podes ava
   $('#bDia').addEventListener('click', () => G.terminarDia(false));
 
   const paineis = { implantacao: pImplantacao, kit: pKit, encomenda: pEncomenda, vistoria: pVistoria, fim: pFim };
-  return { marcarFerramenta, hud, prompt, fala, toast, abrirCaderno, painel: (k, a) => paineis[k](a || {}) };
+  return { marcarFerramenta, hud, prompt, fala, toast, abrirCaderno, painel: (k, a) => paineis[k](a || {}), minijogo, maqHUD, maqModo, lerJoy, maqInfo: (t) => { $('#mInfo').textContent = t; } };
 }

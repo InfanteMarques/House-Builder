@@ -12,12 +12,15 @@ Constrói as fundações de um anexo de 3,90 × 4,90 m:
 4. **Fundações:** betão de limpeza, armaduras segundo a planta (Ø12, estribos Ø6), espaçadores, arranques dos pilares, cálculo e encomenda do betão (m³), betonagem, vibração e cura de 7 dias.
 5. **Vistoria final da fatia.**
 
+Tudo se faz à mão, em primeira pessoa, com as mãos à vista (estilo blocos): cortar arbustos com a roçadora, levar pedras no carrinho, cravar estacas com a maceta, pregar os cavaletes (minijogo de pontaria), pintar a marcação com cal, conduzir e operar a mini-escavadora (lâmina para decapar, braço e balde com comandos ISO), limpar o fundo à pá, despejar o betão com a calha, vibrar e regar. Depois de fazeres uma tarefa repetitiva uma vez, podes pagar a um ajudante para fazer as restantes.
+
 O Sr. Armando (encarregado) guia o jogador. O **Caderno de obra** tem as tarefas, a planta de fundações, fichas técnicas com normas e números reais (Eurocódigo 2, NP EN 206, Decreto-Lei 273/2003, …) e um glossário.
 
 ## Controlos
 
-- **Tablet:** arrastar à esquerda para andar (joystick) e à direita para olhar. Toque num objeto para usar a ferramenta escolhida, ou o botão USAR.
-- **PC:** WASD para andar, arrastar o rato para olhar, clique ou E para usar, R para repetir, 1–0 para as ferramentas, C para o caderno.
+- **Tablet:** arrastar à esquerda para andar (joystick) e à direita para olhar. Tocar num objeto para usar a ferramenta escolhida. Nos trabalhos contínuos (cortar, pintar, escavar à pá, betonar, regar) mantém-se o dedo premido no sítio, ou o botão MANTER.
+- **Mini-escavadora:** sobe-se com as Mãos. Dois joysticks no ecrã (padrão ISO), botões para Braço/Lagartas, lâmina, vista (cabine ou exterior) e sair.
+- **PC:** WASD para andar, arrastar o rato para olhar, clique ou E (manter) para usar, R para chamar o ajudante, 1–0 para as ferramentas, C para o caderno. Na máquina: WASD (joystick esquerdo) e setas (joystick direito).
 
 ## Como correr
 
@@ -34,7 +37,9 @@ O progresso fica gravado no `localStorage` do dispositivo.
 
 - `index.html`: interface (HUD, painéis) e estilos.
 - `js/main.js`: arranque, ciclo de jogo, interação.
-- `js/world.js` e `js/terrain.js`: cena 3D (estaleiro, terreno escavável, elementos da obra).
+- `js/world.js` e `js/terrain.js`: cena 3D (estaleiro, terreno escavável em células de 5 cm, elementos da obra).
+- `js/escavadora.js`: mini-escavadora articulada (lagartas, lâmina, torre, lança, braço, balde) e a física simples de cavar e despejar.
+- `js/maos.js`: mãos em primeira pessoa e ferramentas, com animações.
 - `js/obra.js`: lógica das fases, ações por ferramenta e critérios das vistorias.
 - `js/state.js`: projeto (medidas, kits de armadura, preços indicativos) e gravação.
 - `js/fichas.js`: conteúdo didático (fichas, glossário, planta).

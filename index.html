@@ -46,7 +46,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #repetir{display:none;background:#fff;color:var(--k);border-radius:12px;padding:10px 14px;font-weight:600;max-width:220px;min-height:48px;box-shadow:0 3px 10px #0005}
 /* ferramentas */
 #tools{left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:6px;padding:6px;background:rgba(27,29,31,.86);border-radius:14px;max-width:calc(100vw - 20px);overflow-x:auto}
-#tools button{flex:none;width:76px;height:92px;border-radius:10px;background:var(--k2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:1.1;padding:4px;text-align:center}
+#tools button{flex:none;width:clamp(56px,calc((100vw - 110px) / 14),76px);height:92px;border-radius:10px;background:var(--k2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:1.1;padding:4px;text-align:center}
 #tools button svg{width:40px;height:40px}
 #tools button.on{background:var(--y);color:var(--k)}
 #tools button .k{position:absolute;opacity:0}
@@ -112,6 +112,31 @@ table.t{border-collapse:collapse;width:100%;font-size:15px}
 table.t td,table.t th{padding:6px 8px;border-bottom:1px solid #ffffff18;text-align:left}
 table.t th{color:var(--mut);font-weight:500}
 .bad{color:#ff8a7d}.okc{color:#7fe08b}
+/* máquina */
+#maq{position:fixed;inset:0;z-index:6;display:none;pointer-events:none}
+#maq.on{display:block}
+#maq .js{position:absolute;bottom:24px;width:190px;height:190px;border-radius:50%;background:rgba(27,29,31,.45);border:3px solid #ffffff70;pointer-events:auto;touch-action:none}
+#maq .js i{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;background:var(--y);box-shadow:0 3px 10px #0007}
+#maq .js b{position:absolute;font:600 12px Barlow;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap}
+#jsL{left:84px}#jsR{right:84px}
+#maq .top{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:none}
+#maq .top .btn{pointer-events:auto}
+#maq .info{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;max-width:calc(100vw - 600px)}
+#maq .info .chip{display:inline-block;font:700 18px "Barlow Condensed"}
+#maq .btn.on{background:var(--y);color:var(--k)}
+#maq .top .btn{padding:8px 12px;font-size:15px}
+/* minijogo */
+#mini{position:fixed;inset:0;z-index:25;display:none;align-items:flex-end;justify-content:center;padding-bottom:28px;pointer-events:none}
+#mini.on{display:flex}
+#mini .pan{pointer-events:auto;width:min(640px,94vw);padding:16px;gap:10px}
+#mini .barra{position:relative;height:38px;border-radius:10px;background:#3a3d40;overflow:hidden}
+#mini .zona{position:absolute;top:0;bottom:0;background:#2f8a46}
+#mini .cur{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 6px #000}
+#mini .pregos{display:flex;gap:6px;font-weight:600}
+#mini .pregos span{padding:4px 10px;border-radius:8px;background:var(--k3)}
+#mini .pregos span.ok{background:var(--ok);color:var(--k)}
+#mini .pregos span.at{background:var(--y);color:var(--k)}
+#bater{min-height:64px;font-size:22px}
 /* inicio */
 #inicio{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#1b1d1f 0 55%,#2a2d30 55%);padding:20px}
 #inicio .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;max-width:1100px;width:100%}
@@ -137,7 +162,7 @@ table.t th{color:var(--mut);font-weight:500}
       <h1>Obra<br>Feita</h1>
       <div class="tape"></div>
       <p>Constrói um anexo de 3,9 × 4,9 m do zero, como numa obra a sério em Portugal. O Sr. Armando, o encarregado, guia-te. Cada fase acaba com a vistoria do fiscal.</p>
-      <p style="color:var(--mut);font-size:14px">Fatia 1: segurança, preparação do terreno e fundações. Joga na horizontal. Arrasta à esquerda para andar e à direita para olhar. Toca num objeto para usar a ferramenta escolhida.</p>
+      <p style="color:var(--mut);font-size:14px">Fatia 1: segurança, preparação do terreno e fundações. Joga na horizontal. Arrasta à esquerda para andar e à direita para olhar. Toca num objeto para usar a ferramenta, ou mantém o dedo (ou o botão USAR) premido para trabalhos contínuos: cortar, pintar, escavar à pá, betonar. Sobe para a mini-escavadora e opera-a tu mesmo.</p>
       <div class="row">
         <button class="btn y" id="bJogar">Começar obra</button>
         <button class="btn" id="bContinuar" style="display:none">Continuar</button>
@@ -185,6 +210,15 @@ table.t th{color:var(--mut);font-weight:500}
 <div class="hud" id="fala"><div class="box"><svg class="av" viewBox="0 0 60 60"><circle cx="30" cy="30" r="29" fill="#3b4045"/><ellipse cx="30" cy="36" rx="14" ry="16" fill="#d9a77c"/><path d="M14 30q0-18 16-18t16 18z" fill="#f2b705"/><rect x="11" y="27" width="38" height="5" rx="2" fill="#d9a000"/><path d="M22 44q8 6 16 0" stroke="#5a3b25" stroke-width="3" fill="none"/><circle cx="24" cy="36" r="2" fill="#222"/><circle cx="36" cy="36" r="2" fill="#222"/><path d="M8 60q22-14 44 0" fill="#e86d1f"/></svg><div style="flex:1"><div class="n">Sr. Armando · encarregado</div><div class="txt"></div><div class="row"><button class="btn y" id="falaOk">OK</button></div></div></div></div>
 <div class="hud" id="toast"></div>
 
+<div id="maq">
+  <div class="top"><button class="btn on" id="mBraco">Braço</button><button class="btn" id="mLag">Lagartas</button><button class="btn" id="mLam">Lâmina: em cima</button><button class="btn" id="mVista">Vista: cabine</button><button class="btn" id="mAjuda">Comandos</button><button class="btn" id="mManob" style="display:none">Manobrador acaba</button><button class="btn y" id="mSair">Sair da máquina</button></div>
+  <div class="info"><span class="chip" id="mInfo"></span></div>
+  <div class="js" id="jsL"><i></i><b style="left:50%;top:-22px;transform:translateX(-50%)" id="jLt">braço: estender</b><b style="left:50%;bottom:-20px;transform:translateX(-50%)" id="jLb">braço: recolher</b><b style="left:-8px;top:50%;transform:translate(-100%,-50%)" id="jLl"></b><b style="right:-8px;top:50%;transform:translate(100%,-50%)" id="jLr"></b></div>
+  <div class="js" id="jsR"><i></i><b style="left:50%;top:-22px;transform:translateX(-50%)">lança: descer</b><b style="left:50%;bottom:-20px;transform:translateX(-50%)">lança: subir</b><b style="left:-8px;top:50%;transform:translate(-100%,-50%)">balde: fechar</b><b style="right:-8px;top:50%;transform:translate(100%,-50%)">balde: abrir</b></div>
+</div>
+<div id="mini"><div class="pan"><div class="row" style="justify-content:space-between"><b class="cond" style="font-size:22px" id="miniT"></b><span id="miniS" style="color:var(--mut)"></span></div>
+  <div class="pregos" id="miniP"></div><div class="barra"><div class="zona" id="miniZ"></div><div class="cur" id="miniC"></div></div>
+  <div class="row"><button class="btn y" id="bater" style="flex:1">BATER</button><button class="btn" id="miniX">Desistir</button></div></div></div>
 <div class="modal" id="mCaderno"><div class="pan">
   <header><h2>Caderno de obra</h2><button class="btn" data-close>Fechar</button></header>
   <div class="tabs" id="cTabs"></div>

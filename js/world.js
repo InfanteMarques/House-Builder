@@ -1,8 +1,9 @@
 // Cena 3D: estaleiro (estático) + elementos da obra (reconstruídos a partir do estado).
 import * as THREE from 'three';
 import { tex } from './textures.js';
-import { Terreno, DECAP } from './terrain.js';
-import { ELEMENTOS, CANTOS, COTA_DECAP, H_LIMPEZA, H_ELEM, KITS } from './state.js';
+import { Terreno } from './terrain.js';
+import { Escavadora } from './escavadora.js';
+import { ELEMENTOS, CANTOS, COTA_DECAP, H_LIMPEZA, H_ELEM, TOPO_ELEM, CONTORNO, pontos, profElem, volNecessario, decapFrac } from './state.js';
 
 const mat = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85 }, o));
 const M = {};
@@ -25,6 +26,9 @@ function mats() {
     pedra: mat({ color: '#8c8a83', roughness: 1, flatShading: true }),
     cal: new THREE.MeshBasicMaterial({ color: '#f7f7f2' }),
     fantasma: new THREE.MeshBasicMaterial({ color: '#f2b705', transparent: true, opacity: 0.45, depthWrite: false }),
+    guia: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.28, depthWrite: false }),
+    ponto: new THREE.MeshBasicMaterial({ color: '#ffd400' }),
+    arame: mat({ color: '#9aa0a6', metalness: 0.6 }),
     pick: new THREE.MeshBasicMaterial({ visible: false }),
     rede: new THREE.MeshStandardMaterial({ color: '#d8dde0', transparent: true, opacity: 0.28, side: THREE.DoubleSide, roughness: 0.9 }),
     vegetacao: mat({ color: '#4b7a32', roughness: 1 }),
@@ -61,7 +65,8 @@ export class Mundo {
     this.estatico();
     this.terreno = new Terreno(this.scene);
     this.din = new THREE.Group(); this.scene.add(this.din);
-    this.anim = [];
+    this.maquina = new Escavadora(this.scene);
+    this.dinPicks = []; this.solidos = [];
   }
 
   estatico() {
@@ -148,22 +153,13 @@ export class Mundo {
     for (let i = 0; i < 6; i++) { const sc = box(0.45, 0.12, 0.65, M.branco, 4.5 + (i % 3) * 0.48, 0.18 + Math.floor(i / 3) * 0.12, 7.5); s.add(sc); }
     s.add(box(1.5, 0.12, 1.1, M.madeira, 5.0, 0.06, 7.5));
 
-    // mini-escavadora
-    this.escavadora = new THREE.Group();
-    const lag = box(1.6, 0.35, 0.3, M.escuro); lag.position.set(0, 0.18, -0.45); this.escavadora.add(lag);
-    const lag2 = lag.clone(); lag2.position.z = 0.45; this.escavadora.add(lag2);
-    const cab = new THREE.Group(); cab.position.y = 0.4;
-    cab.add(box(1.1, 0.4, 1.1, M.amarelo, 0, 0.2, 0));
-    cab.add(box(0.7, 0.9, 0.8, mat({ color: '#2b2e31', roughness: 0.2, metalness: 0.2, transparent: true, opacity: 0.85 }), -0.15, 0.85, 0));
-    cab.add(box(0.75, 0.06, 0.85, M.amarelo, -0.15, 1.32, 0));
-    const lanca = new THREE.Group(); lanca.position.set(0.5, 0.5, 0);
-    const b1 = box(1.3, 0.14, 0.14, M.amarelo, 0.6, 0.3, 0); b1.rotation.z = 0.5; lanca.add(b1);
-    const b2 = box(1.0, 0.12, 0.12, M.amarelo, 1.45, 0.2, 0); b2.rotation.z = -0.9; lanca.add(b2);
-    const balde = box(0.3, 0.3, 0.35, M.escuro, 1.75, -0.2, 0); lanca.add(balde);
-    cab.add(lanca); this.escavadora.add(cab);
-    this.escavadora.userData = { cab, lanca, alvo: null };
-    this.escavadora.position.set(5.2, 0, -2.5); this.escavadora.rotation.y = Math.PI;
-    s.add(this.escavadora);
+    // contentor de entulho (para pedras e restos)
+    const ent = new THREE.Group();
+    ent.add(boxUV(1.8, 0.9, 1.2, mat({ color: '#c0392b', roughness: 0.7 }), 1)); ent.children[0].position.y = 0.45;
+    ent.add(box(1.7, 0.05, 1.1, M.escuro, 0, 0.88, 0));
+    ent.position.set(5.6, 0, -8.6); s.add(ent);
+    this.pickFixo(null, 2.0, 1.2, 1.4, 5.6, 0.6, -8.6, { k: 'entulho' });
+    this.pickFixo(null, 1.6, 1.6, 1.0, 6.5, 0.8, -6.5, { k: 'betoneira' });
 
     // carrinho de mão (decorativo)
     const cm = new THREE.Group();
@@ -190,106 +186,110 @@ export class Mundo {
     const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.pick);
     p.position.set(x, y, z); p.userData.alvo = alvo; this.scene.add(p); this.picks.push(p);
   }
-
-  addPick(w, h, d, x, y, z, alvo) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.pick);
+  addPick(geo, x, y, z, alvo) {
+    const p = new THREE.Mesh(geo, M.pick);
     p.position.set(x, y, z); p.userData.alvo = alvo; this.din.add(p); this.dinPicks.push(p); return p;
   }
+  // tudo aquilo em que se pode apontar
+  alvos() { return [...this.picks, ...this.dinPicks, this.maquina.pick, ...this.terreno.malhas, ...this.solidos]; }
 
-  // Reconstrói tudo o que depende do estado
-  sync(st) {
-    this.terreno.construir(st);
+  // Reconstrói os objetos que dependem do estado (o terreno é à parte: construirTerreno)
+  construirTerreno(st) { this.terreno.construir(st); }
+
+  sync(st, ferr) {
     for (const c of [...this.din.children]) { this.din.remove(c); c.traverse(o => { if (o.geometry && !o.userData.partilhada) o.geometry.dispose(); }); }
-    this.dinPicks = [];
-    const D = this.din;
-
-    // EPI no armário
+    this.dinPicks = []; this.solidos = [];
+    const D = this.din, caixa = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    this.maquina.aplicar(st.maq, st);
     for (const v of this.armarioEPI.userData.vis) v.visible = !st.epi;
 
-    // arbustos e pedras
+    // arbustos (encolhem à medida que se cortam) e pedras
     const posA = [[-1.6, -1.2], [1.2, 1.6], [-0.4, 2.6], [2.4, -0.6], [0.6, -2.2], [-2.5, 0.8]];
     st.arbustos.forEach((v, i) => {
-      if (!v) return; const [x, z] = posA[i];
+      if (!v) return; const [x, z] = posA[i], k = Math.max(0.25, v);
       const g = new THREE.Group();
-      for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + k * 0.05, 0), M.arbusto); b.position.set(Math.sin(k * 2.1 + i) * 0.22, 0.25 + k * 0.08, Math.cos(k * 1.7 + i) * 0.22); b.castShadow = true; g.add(b); }
-      g.position.set(x, 0, z); D.add(g);
-      this.addPick(0.9, 0.9, 0.9, x, 0.45, z, { k: 'arbusto', id: i });
+      for (let j = 0; j < 4; j++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + j * 0.05, 0), M.arbusto); b.position.set(Math.sin(j * 2.1 + i) * 0.22, 0.25 + j * 0.08, Math.cos(j * 1.7 + i) * 0.22); b.castShadow = true; g.add(b); }
+      g.scale.set(1, k, 1); g.position.set(x, 0, z); D.add(g);
+      this.addPick(caixa(0.9, 0.9, 0.9), x, 0.45, z, { k: 'arbusto', id: i });
     });
     const posP = [[0.3, 0.4], [-2.2, -2.6], [2.0, 2.8], [-0.9, -0.3]];
     st.pedras.forEach((v, i) => {
       if (!v) return; const [x, z] = posP[i];
       const p = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 2) * 0.08, 0), M.pedra);
       p.position.set(x, 0.12, z); p.rotation.set(i, i * 2, 0); p.scale.y = 0.7; p.castShadow = true; D.add(p);
-      this.addPick(0.6, 0.5, 0.6, x, 0.2, z, { k: 'pedra', id: i });
+      this.addPick(caixa(0.6, 0.5, 0.6), x, 0.2, z, { k: 'pedra', id: i });
     });
 
-    // superfície do terreno (alvo para decapar / marcar)
-    const yTop = st.decapado ? -COTA_DECAP : 0;
-    this.addPick(DECAP.x1 - DECAP.x0, 0.04, DECAP.z1 - DECAP.z0, 0, yTop - 0.02, 0, { k: 'terreno' });
-
-    // monte de terras escavadas
-    const vEsc = ELEMENTOS.reduce((s, e) => s + Math.max(0, st.prof[e.id] - COTA_DECAP) * e.sx * e.sz, 0) + (st.decapado ? 1.2 : 0);
-    if (vEsc > 0) {
-      const r = Math.cbrt(vEsc) * 1.1;
-      const mo = new THREE.Mesh(new THREE.ConeGeometry(r, r * 0.8, 9, 2), M.terraMonte);
-      mo.position.set(5.0, r * 0.4, 0.5); mo.castShadow = mo.receiveShadow = true; D.add(mo);
+    // monte de terras
+    const vm = st.monte;
+    if (vm > 0.02) {
+      const r = Math.cbrt(vm) * 1.15;
+      const mo = new THREE.Mesh(new THREE.ConeGeometry(r, r * 0.75, 10, 2), M.terraMonte);
+      mo.position.set(5.6, r * 0.37, 1.5); mo.castShadow = mo.receiveShadow = true; D.add(mo);
     }
+    // zona do monte (sinalizada até haver terra)
+    if (st.fase === 0) { const z = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.2, 24), M.cal); z.rotation.x = -Math.PI / 2; z.position.set(5.6, 0.01, 1.5); D.add(z); }
 
-    // estacas (ou fantasmas onde colocar)
-    const yS = -COTA_DECAP;
-    const escavou = ELEMENTOS.some(e => st.prof[e.id] > COTA_DECAP);
+    // estacas: fantasmas (marcas provisórias), estacas pousadas e cravadas
+    const escavou = ELEMENTOS.some(e => profElem(st, e).max > COTA_DECAP + 0.05), decapOk = decapFrac(st) >= 0.95;
     CANTOS.forEach(([cx, cz], i) => {
-      const e = st.estacas[i];
+      const e = st.estacas[i], y = -COTA_DECAP;
       if (e && !escavou) {
-        const est = new THREE.Group();
-        est.add(box(0.04, 0.5, 0.04, M.madeira, 0, 0.15, 0)); est.add(box(0.045, 0.08, 0.045, M.vermelho, 0, 0.38, 0));
-        est.add(box(0.01, 0.002, 0.01, M.escuro, 0, 0.42, 0));
-        est.position.set(e.x, yS, e.z); D.add(est);
-        this.addPick(0.3, 0.7, 0.3, e.x, yS + 0.3, e.z, { k: 'estaca', id: i });
-      } else if (!e && st.decapado && !escavou) {
-        const f = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8), M.fantasma);
-        f.position.set(cx, yS + 0.27, cz); D.add(f);
-        this.addPick(0.35, 0.7, 0.35, cx, yS + 0.3, cz, { k: 'estacaG', id: i });
+        const est = new THREE.Group(), alt = 0.55 - 0.1 * Math.min(3, e.golpes);
+        est.add(box(0.04, alt, 0.04, M.madeira, 0, alt / 2, 0)); est.add(box(0.045, 0.06, 0.045, M.vermelho, 0, alt - 0.03, 0));
+        est.position.set(e.x, y, e.z); D.add(est);
+        this.addPick(caixa(0.3, 0.8, 0.3), e.x, y + 0.3, e.z, { k: 'estaca', id: i });
+      } else if (!e && !escavou && decapOk && ferr === 'estacas') {
+        const f = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.1, 16), M.fantasma); f.rotation.x = -Math.PI / 2; f.position.set(cx, y + 0.01, cz); D.add(f);
       }
     });
-    // linhas entre estacas
     if (!escavou && st.estacas.every(Boolean)) {
-      const pts = [...st.estacas, st.estacas[0]].map(e => new THREE.Vector3(e.x, yS + 0.4, e.z));
+      const pts = [...st.estacas, st.estacas[0]].map(e => new THREE.Vector3(e.x, -COTA_DECAP + 0.3, e.z));
       D.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#ff3b7a' })));
     }
 
-    // cavaletes de implantação + fios esticados nos alinhamentos
-    if (st.cavaletes) {
-      const off = 1.2, fios = [];
-      CANTOS.forEach(([cx, cz]) => {
-        const sx = Math.sign(cx), sz = Math.sign(cz), g = new THREE.Group();
-        const px = cx + sx * off, pz = cz + sz * off;
-        // tábua paralela a x e tábua paralela a z, em L
-        g.add(box(1.4, 0.15, 0.03, M.madeira, px - sx * 0.55, 0.65, pz));
-        g.add(box(0.03, 0.15, 1.4, M.madeira, px, 0.65, pz - sz * 0.55));
+    // cavaletes (cada um montado à martelada) + fios
+    const off = 1.2;
+    CANTOS.forEach(([cx, cz], i) => {
+      const sx = Math.sign(cx), sz = Math.sign(cz), px = cx + sx * off, pz = cz + sz * off;
+      if (st.cavaletes[i]) {
+        const g = new THREE.Group();
+        g.add(box(1.4, 0.15, 0.03, M.madeira, px - sx * 0.55, 0.65, pz)); g.add(box(0.03, 0.15, 1.4, M.madeira, px, 0.65, pz - sz * 0.55));
         for (const [a, b] of [[px, pz], [px - sx * 1.15, pz], [px, pz - sz * 1.15]]) g.add(box(0.06, 0.8, 0.06, M.madeira, a, 0.35, b));
         D.add(g);
-      });
-      const y = 0.72, mx = 1.95 + off, mz = 2.45 + off;
+        this.addPick(caixa(1.4, 0.9, 1.4), px - sx * 0.5, 0.45, pz - sz * 0.5, { k: 'cavalete', id: i });
+      } else if (st.estacas.every(e => e && e.golpes >= 3) && !escavou) {
+        const f = box(0.06, 0.8, 0.06, M.fantasma, px, 0.4, pz); f.castShadow = false; D.add(f);
+        const f2 = box(1.4, 0.15, 0.03, M.fantasma, px - sx * 0.55, 0.65, pz); f2.castShadow = false; D.add(f2);
+        const f3 = box(0.03, 0.15, 1.4, M.fantasma, px, 0.65, pz - sz * 0.55); f3.castShadow = false; D.add(f3);
+        this.addPick(caixa(1.4, 0.9, 1.4), px - sx * 0.5, 0.45, pz - sz * 0.5, { k: 'cavaleteG', id: i });
+      }
+    });
+    if (st.fios) {
+      const y = 0.72, mx = 1.95 + off, mz = 2.45 + off, fios = [];
       for (const x of [-1.95, 1.95]) fios.push([x, -mz, x, mz]);
       for (const z of [-2.45, 2.45]) fios.push([-mx, z, mx, z]);
       for (const [a, b, c, d] of fios) D.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a, y, b), new THREE.Vector3(c, y, d)]), new THREE.LineBasicMaterial({ color: '#ff3b7a' })));
     }
 
-    // marcação a cal + zonas dos elementos
+    // cal: contornos (guia ténue quando tens a lata na mão) + pontos já pintados
+    const pint = [], guia = [];
     ELEMENTOS.forEach(e => {
-      const p = st.prof[e.id], top = -COTA_DECAP;
-      if (st.marcado && p <= COTA_DECAP) {
-        const o = st.marcadoComErro ? 0.09 : 0, w = 0.05, y = top + 0.004;
-        const add = (sx, sz, x, z) => { const me = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), M.cal); me.rotation.x = -Math.PI / 2; me.position.set(x + o, y, z + o * 0.5); D.add(me); };
-        add(e.sx, w, e.x, e.z - e.sz / 2); add(e.sx, w, e.x, e.z + e.sz / 2); add(w, e.sz, e.x - e.sx / 2, e.z); add(w, e.sz, e.x + e.sx / 2, e.z);
-      }
-      if (st.marcado) {
-        const fundo = -p, h = Math.max(0.03, p - COTA_DECAP);
-        this.addPick(e.sx, h + 0.02, e.sz, e.x, (top + fundo) / 2 + 0.012, e.z, { k: 'elem', id: e.id });
-      }
-      this.elemento(st, e);
+      const pts = CONTORNO[e.id], feito = st.cal[e.id] || '';
+      const o = st.marcadoComErro ? 0.09 : 0;
+      pts.forEach(([x, z], i) => { if (feito[i] === '1') pint.push([x + o, z + o * 0.5]); else if (ferr === 'cal' && st.fios) guia.push([x, z]); });
     });
+    const pinta = (lista, m, y) => {
+      if (!lista.length) return;
+      const g = new THREE.PlaneGeometry(0.06, 0.06); g.rotateX(-Math.PI / 2);
+      const im = new THREE.InstancedMesh(g, m, lista.length), mt = new THREE.Matrix4();
+      lista.forEach(([x, z], i) => { mt.makeTranslation(x, y - Math.max(0, 0) , z); im.setMatrixAt(i, mt); });
+      D.add(im);
+    };
+    pinta(pint, M.cal, -COTA_DECAP + 0.005); pinta(guia, M.guia, -COTA_DECAP + 0.004);
+
+    // elementos (limpeza, armaduras, espaçadores, arranques, betão) e pontos de trabalho
+    ELEMENTOS.forEach(e => this.elemento(st, e, ferr));
 
     // autobetoneira
     if (st.betao.camiao) {
@@ -298,105 +298,95 @@ export class Mundo {
       t.add(box(2.4, 1.6, 1.9, M.branco, 0, 1.75, -2.7));
       t.add(box(2.3, 0.7, 0.05, mat({ color: '#3a4f60', roughness: 0.2 }), 0, 2.15, -3.66));
       const tb = cyl(0.8, 1.15, 3.4, M.laranja, 18); tb.rotation.x = Math.PI / 2 + 0.25; tb.position.set(0, 2.25, 0.8); t.add(tb);
-      t.userData.tambor = tb;
       const calha = box(0.35, 0.1, 2.2, M.escuro, 0, 1.4, 4.2); calha.rotation.x = 0.35; t.add(calha);
       for (const z of [-2.6, 1.0, 2.6]) for (const x of [-1.15, 1.15]) { const r = cyl(0.5, 0.5, 0.35, M.escuro, 14); r.rotation.z = Math.PI / 2; r.position.set(x, 0.5, z); t.add(r); }
-      t.position.set(0, 0, -9.0); D.add(t);
-      this.tambor = tb;
-      this.addPick(2.6, 3, 7.6, 0, 1.5, -9.0, { k: 'camiao' });
+      t.position.set(0, 0, -9.0); D.add(t); this.tambor = tb;
+      this.addPick(caixa(2.6, 3, 7.6), 0, 1.5, -9.0, { k: 'camiao' });
     } else this.tambor = null;
   }
 
-  // Visual de cada sapata / viga: betão de limpeza, armaduras, espaçadores, arranques, betão
-  elemento(st, e) {
-    const D = this.din, fundo = -st.prof[e.id];
-    if (st.prof[e.id] <= COTA_DECAP) return;
-    let yb = fundo;
-    if (st.limpeza[e.id]) { const l = boxUV(e.sx, H_LIMPEZA, e.sz, M.limpeza, 1.5); l.position.set(e.x, fundo + H_LIMPEZA / 2, e.z); D.add(l); yb += H_LIMPEZA; }
-    const kitId = st.arm[e.id];
-    const bars = [];
+  elemento(st, e, ferr) {
+    const D = this.din, pe = profElem(st, e);
+    if (pe.max <= COTA_DECAP + 0.02) return;
+    const fundo = -pe.med; let yb = fundo;
+    const lv = st.limp[e.id] || 0, need = e.sx * e.sz * H_LIMPEZA;
+    if (lv > 0.001) { const h = H_LIMPEZA * Math.min(1, lv / need); const l = boxUV(e.sx, h, e.sz, M.limpeza, 1.5); l.position.set(e.x, fundo + h / 2, e.z); D.add(l); this.solidos.push(l); }
+    if (lv >= need * 0.9) yb += H_LIMPEZA;
+    const kitId = st.arm[e.id], bars = [];
+    const esp = st.espac[e.id] || [], espOk = esp.length && esp.every(Boolean);
     if (kitId) {
-      const rec = st.espac[e.id] ? 0.05 : 0.008;
+      const rec = espOk ? 0.05 : 0.008;
       if (e.tipo === 'sapata') {
-        const esp = { A: 0.3, B: 0.15, C: 0.1 }[kitId], r = { A: 0.004, B: 0.006, C: 0.008 }[kitId];
-        const n = Math.max(2, Math.round((e.sx - 0.1) / esp));
+        const s = { A: 0.3, B: 0.15, C: 0.1 }[kitId], r = { A: 0.004, B: 0.006, C: 0.008 }[kitId];
+        const n = Math.max(2, Math.round((e.sx - 0.1) / s));
         for (let i = 0; i <= n; i++) {
           const t = -e.sx / 2 + 0.05 + i * (e.sx - 0.1) / n;
           bars.push([e.x + t, yb + rec, e.z - e.sz / 2 + 0.05, e.x + t, yb + rec, e.z + e.sz / 2 - 0.05, r]);
           bars.push([e.x - e.sx / 2 + 0.05, yb + rec + 2 * r, e.z + t, e.x + e.sx / 2 - 0.05, yb + rec + 2 * r, e.z + t, r]);
         }
-        if (st.esperas[e.id]) {
-          for (const [a, b] of [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]]) {
-            bars.push([e.x + a, yb + rec, e.z + b, e.x + a, yb + H_ELEM + 0.9, e.z + b, 0.006]);
-            bars.push([e.x + a, yb + rec + 0.01, e.z + b, e.x + a * 2.5, yb + rec + 0.01, e.z + b * 2.5, 0.006]); // dobra em L
-          }
-          // estribos dos arranques
-          for (let k = 0; k < 4; k++) {
-            const y = yb + 0.25 + k * 0.25, q = 0.12;
-            bars.push([e.x - q, y, e.z - q, e.x + q, y, e.z - q, 0.003], [e.x + q, y, e.z - q, e.x + q, y, e.z + q, 0.003], [e.x + q, y, e.z + q, e.x - q, y, e.z + q, 0.003], [e.x - q, y, e.z + q, e.x - q, y, e.z - q, 0.003]);
-          }
+        (st.esperas[e.id] || []).forEach((ok, i) => {
+          if (!ok) return; const [a, b] = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]][i];
+          bars.push([e.x + a, yb + rec, e.z + b, e.x + a, TOPO_ELEM + 0.9, e.z + b, 0.006]);
+          bars.push([e.x + a, yb + rec + 0.01, e.z + b, e.x + a * 2.5, yb + rec + 0.01, e.z + b * 2.5, 0.006]);
+        });
+        if ((st.esperas[e.id] || []).every(Boolean) && (st.esperas[e.id] || []).length) for (let k = 0; k < 4; k++) {
+          const y = yb + 0.25 + k * 0.25, q = 0.12;
+          bars.push([e.x - q, y, e.z - q, e.x + q, y, e.z - q, 0.003], [e.x + q, y, e.z - q, e.x + q, y, e.z + q, 0.003], [e.x + q, y, e.z + q, e.x - q, y, e.z + q, 0.003], [e.x - q, y, e.z + q, e.x - q, y, e.z - q, 0.003]);
         }
       } else {
         const k = { D: [2, 0.005, 0.3], E: [4, 0.006, 0.15], F: [6, 0.01, 0.1] }[kitId];
         const L = Math.max(e.sx, e.sz), alongX = e.sx > e.sz, wd = Math.min(e.sx, e.sz);
         const P = (u, y, v) => alongX ? [e.x + u, y, e.z + v] : [e.x + v, y, e.z + u];
         const q = wd / 2 - 0.04, yl = yb + rec, yh = yb + H_ELEM - 0.04;
-        const lon = k[0] === 2 ? [[yl, 0]] : k[0] === 4 ? [[yl, -q], [yl, q], [yh, -q], [yh, q]] : [[yl, -q], [yl, 0], [yl, q], [yh, -q], [yh, 0], [yh, q]];
-        if (k[0] === 2) lon.push([yh, 0]);
+        const lon = k[0] === 2 ? [[yl, 0], [yh, 0]] : k[0] === 4 ? [[yl, -q], [yl, q], [yh, -q], [yh, q]] : [[yl, -q], [yl, 0], [yl, q], [yh, -q], [yh, 0], [yh, q]];
         for (const [y, v] of lon) bars.push([...P(-L / 2 - 0.15, y, v), ...P(L / 2 + 0.15, y, v), k[1]]);
         const ne = Math.floor(L / k[2]);
-        for (let i = 0; i <= ne; i++) {
-          const u = -L / 2 + i * L / ne;
-          const c = [P(u, yl, -q), P(u, yl, q), P(u, yh, q), P(u, yh, -q)];
-          for (let j = 0; j < 4; j++) bars.push([...c[j], ...c[(j + 1) % 4], 0.003]);
-        }
+        for (let i = 0; i <= ne; i++) { const u = -L / 2 + i * L / ne, c = [P(u, yl, -q), P(u, yl, q), P(u, yh, q), P(u, yh, -q)]; for (let j = 0; j < 4; j++) bars.push([...c[j], ...c[(j + 1) % 4], 0.003]); }
       }
-      // espaçadores
-      if (st.espac[e.id]) {
-        const pts = e.tipo === 'sapata' ? [[-0.25, -0.25], [0.25, -0.25], [0.25, 0.25], [-0.25, 0.25]] : [-1, -0.5, 0, 0.5, 1].map(t => e.sx > e.sz ? [t * e.sx / 2.3, 0] : [0, t * e.sz / 2.3]);
-        for (const [a, b] of pts) { const c = box(0.05, 0.05, 0.05, M.escuro, e.x + a, yb + 0.025, e.z + b); D.add(c); }
-      }
+      // arame das atadoras
+      (st.atar[e.id] || []).forEach((ok, i) => { if (!ok) return; const [x, z] = pontos(e, 'atar')[i]; const a = box(0.025, 0.025, 0.025, M.arame, x, yb + rec + 0.012, z); D.add(a); });
+      esp.forEach((ok, i) => { if (!ok) return; const [x, z] = pontos(e, 'espac')[i]; D.add(box(0.05, 0.05, 0.05, M.escuro, x, yb + 0.025, z)); });
     }
     if (bars.length) D.add(barras(bars));
-    if (st.betonado[e.id]) {
-      const fresco = st.dia - (st.betonadoDia[e.id] ?? -9) < 3;
-      const molhado = st.regas.includes(st.dia);
-      const c = boxUV(e.sx, H_ELEM, e.sz, molhado ? M.betaoMolhado : fresco ? M.betaoFresco : M.betao, 1.5);
-      c.position.set(e.x, yb + H_ELEM / 2, e.z); D.add(c);
+    // betão (sobe com o enchimento)
+    const vol = st.enche[e.id] || 0, nec = volNecessario(st, e);
+    if (vol > 0.001) {
+      const H = TOPO_ELEM - yb, h = Math.max(0.01, H * Math.min(1.08, vol / nec));
+      const fresco = st.dia - (st.betonadoDia[e.id] ?? st.dia) < 3, molh = (st.molhado[e.id] || 0) >= 1;
+      const c = boxUV(e.sx, h, e.sz, molh ? M.betaoMolhado : fresco ? M.betaoFresco : M.betao, 1.5);
+      c.position.set(e.x, yb + h / 2, e.z); D.add(c); this.solidos.push(c);
     }
+    // pontos de trabalho (só aparecem com a ferramenta certa na mão)
+    const mostrar = (tipo, f, lista) => {
+      if (ferr !== f || !lista) return;
+      pontos(e, tipo).forEach(([x, z], i) => {
+        if (lista[i]) return;
+        const y = tipo === 'vib' ? yb + Math.min(TOPO_ELEM - yb, H_ELEM * Math.min(1, vol / nec)) + 0.04 : tipo === 'esperas' ? yb + 0.35 : yb + 0.06;
+        const s = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), M.ponto); s.position.set(x, y, z); D.add(s);
+        this.addPick(new THREE.SphereGeometry(0.14, 8, 6), x, y, z, { k: 'ponto', tipo, el: e.id, i });
+      });
+    };
+    if (!vol) {
+      const atar = st.atar[e.id];
+      mostrar('atar', 'armador', kitId && atar && !atar.every(Boolean) ? atar : null);
+      mostrar('esperas', 'armador', e.tipo === 'sapata' && kitId && atar?.every(Boolean) ? (st.esperas[e.id] || [0, 0, 0, 0]) : null);
+      mostrar('espac', 'espacadores', kitId ? (esp.length ? esp : pontos(e, 'espac').map(() => 0)) : null);
+    }
+    if (vol > 0.001 && st.betonadoDia[e.id] === st.dia) mostrar('vib', 'vibrador', st.vib[e.id] || pontos(e, 'vib').map(() => 0));
   }
 
-  moverEscavadora(x, z) {
-    const u = this.escavadora.userData;
-    // estaciona sempre fora da zona decapada, do lado mais perto do elemento
-    const dest = Math.abs(x) / 3 > Math.abs(z) / 3.5
-      ? new THREE.Vector3(Math.sign(x || 1) * 4.3, 0, Math.max(-3, Math.min(3, z)))
-      : new THREE.Vector3(Math.max(-2.5, Math.min(2.5, x)), 0, Math.sign(z || 1) * 4.8);
-    u.de = this.escavadora.position.clone(); u.para = dest; u.t = 0; u.alvo = new THREE.Vector3(x, 0, z);
-  }
-
-  atualizar(dt, t) {
-    const ex = this.escavadora, u = ex.userData;
-    if (u.para && u.t < 1) {
-      u.t = Math.min(1, u.t + dt * 0.8);
-      ex.position.lerpVectors(u.de, u.para, u.t);
-      const a = Math.atan2(u.alvo.z - ex.position.z, u.alvo.x - ex.position.x);
-      ex.rotation.y = -a;
-    }
-    if (u.cavar > 0) { u.cavar -= dt; u.lanca.rotation.z = Math.sin(u.cavar * 6) * 0.35 - 0.1; } else if (u.lanca) u.lanca.rotation.z *= 0.9;
-    if (this.tambor) this.tambor.rotation.y += dt * 1.5;
-  }
+  atualizar(dt) { if (this.tambor) this.tambor.rotation.y += dt * 1.5; }
 }
 
 // Todas as barras de aço num único InstancedMesh
-const _geoBar = new THREE.CylinderGeometry(1, 1, 1, 6); _geoBar.userData = {};
+const _geoBar = new THREE.CylinderGeometry(1, 1, 1, 6);
 function barras(list) {
   const im = new THREE.InstancedMesh(_geoBar, M.aco, list.length);
   im.userData.partilhada = true;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), mtx = new THREE.Matrix4(), s = new THREE.Vector3();
   list.forEach((l, i) => {
     a.set(l[0], l[1], l[2]); b.set(l[3], l[4], l[5]);
-    const len = a.distanceTo(b); const dir = b.clone().sub(a).normalize();
+    const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
     q.setFromUnitVectors(up, dir); s.set(l[6], len, l[6]);
     mtx.compose(a.clone().add(b).multiplyScalar(0.5), q, s); im.setMatrixAt(i, mtx);
   });
